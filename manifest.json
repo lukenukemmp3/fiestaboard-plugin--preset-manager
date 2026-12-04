@@ -1,0 +1,72 @@
+{
+  "id": "preset_manager",
+  "name": "Preset Manager",
+  "version": "0.2.0",
+  "description": "Presets with a fixed layout and slots. Values and colours are sent via receive (Homey, scripts, automations).",
+  "author": "lukenukem.mp3",
+  "icon": "layout-template",
+  "category": "utility",
+  "repository": "https://github.com/lukenukemmp3/fiestaboard-plugin--preset-manager",
+  "documentation": "README.md",
+  "settings_schema": {
+    "type": "object",
+    "properties": {
+      "presets": {
+        "type": "array",
+        "title": "Presets",
+        "items": {
+          "type": "object",
+          "properties": {
+            "key": {
+              "type": "string",
+              "title": "Key",
+              "description": "Lowercase letters, digits, - and _ (e.g. standard)"
+            },
+            "name": {
+              "type": "string",
+              "title": "Name"
+            },
+            "device": {
+              "type": "string",
+              "title": "Device",
+              "enum": ["vestaboard_flagship"],
+              "enumNames": ["Vestaboard Flagship (6 × 22)"],
+              "default": "vestaboard_flagship"
+            },
+            "layout": {
+              "type": "string",
+              "title": "Layout",
+              "ui:widget": "textarea",
+              "description": "1 character = 1 tile · 6 rows of 22 tiles\nSpace = blank tile · letters/digits = fixed text\n{63}–{71} or {red} … {black} = fixed colour\n[P1]–[P6] = colour from the request or the preset (distributed cyclically)\n[1] = slot for variable 1 up to the end of the row\n[1:14] = 14 tiles wide · [1:14:c] centred (l = left, c = centre, r = right)\nSame slot in several rows = text block with word wrap\nA variable written as [list:id|a|b] is replaced by a random entry of that Library Manager list ({1} = a, {2} = b)"
+            },
+            "colors": {
+              "type": "string",
+              "title": "Default colours",
+              "description": "Comma-separated, names or codes: red, orange, yellow, green, blue, violet, white, black, filled, blank (= empty) or 63–71, 0"
+            },
+            "center_vertically": {
+              "type": "boolean",
+              "title": "Centre text blocks vertically",
+              "default": true
+            }
+          }
+        },
+        "default": []
+      }
+    }
+  },
+  "variables": {
+    "simple": {
+      "key": {
+        "description": "Key of the last displayed preset",
+        "type": "string",
+        "example": "standard"
+      },
+      "timestamp": {
+        "description": "Time of the last receive (ISO)",
+        "type": "string",
+        "example": "2026-12-04T15:30:00+01:00"
+      }
+    }
+  }
+}
