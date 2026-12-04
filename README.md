@@ -1,6 +1,8 @@
 # fiestaboard-plugin--preset-manager
 
-A preset management tool for [FiestaBoard](https://fiestaboard.app). Define layouts with fixed text, colours and slots, then fill them via API.
+[Deutsch](README.de.md)
+
+A preset management tool for [FiestaBoard](https://fiestaboard.app). Define layouts with fixed text, colours and slots, then fill them via API. Works with lists and mappings from [Library Manager](https://github.com/lukenukemmp3/fiestaboard-plugin--library-manager).
 
 Currently supported device: Vestaboard Flagship (6 × 22).
 
@@ -12,11 +14,11 @@ In FiestaBoard, install a plugin from a git URL:
 https://github.com/lukenukemmp3/fiestaboard-plugin--preset-manager
 ```
 
-Optional: install [Library Manager](https://github.com/lukenukemmp3/fiestaboard-plugin--library-manager) to use lists in presets.
+Leave the branch empty for the stable version, or use `beta` for the latest changes. Optional but recommended: install Library Manager as well.
 
 ## Presets
 
-Each preset has a **key**, a **name**, a **device**, a **layout**, **default colours** and the option to centre text blocks vertically.
+Each preset has a **key**, a **name**, a **device**, a **layout**, **default colours**, the option to centre text blocks vertically, and optional **mappings**.
 
 ### Layout syntax
 
@@ -49,13 +51,38 @@ Each preset has a **key**, a **name**, a **device**, a **layout**, **default col
    {"plugin_id": "preset_manager"}
    ```
 
-### Lists
+## Lists and mappings
 
-A variable written as `[list:<id>|a|b]` is replaced by a random entry from the Library Manager list `<id>`; `{1}` in the entry becomes `a`, `{2}` becomes `b`. Placeholders without a value stay empty, extra values are ignored.
+A variable can use the Library Manager:
 
-### Template variables
+| Variable | Result |
+|---|---|
+| `[list:quotes]` | random entry of list `quotes` |
+| `[list:welcome\|Anna\|Ben]` | random entry, `{1}` → Anna, `{2}` → Ben (missing values stay empty, extra values are ignored) |
+| `[map:bundesliga\|FC Schalke 04]` | value of that key in mapping `bundesliga`; the key itself if there is no match |
+
+### Automatic mappings
+
+**Mappings** (per preset) applies mappings to every variable automatically, without any syntax:
+
+- empty: none
+- **All mappings**: every mapping in the library (first mapping wins on duplicate keys)
+- one or more mappings: only these, in the order selected (first wins)
+
+**Replace** decides how:
+
+- **Whole value only** (default): a variable is replaced only if it matches a key as a whole – `Borussia Dortmund` → `BVB`.
+- **Every occurrence**: every match inside the text is replaced – `Today: Borussia Dortmund` → `Today: BVB`. Longer keys win over shorter ones, and only whole words are replaced (`Bayern` does not touch `Bayernliga`).
+
+Matching ignores case and surplus spaces. Variables using `[list:…]` or `[map:…]` are not mapped automatically.
+
+## Template variables
 
 `{{preset_manager.key}}` and `{{preset_manager.timestamp}}` describe the last rendered preset.
+
+## Language
+
+**Language of messages** switches validation and error messages between English and German. The settings form itself is English.
 
 ## License
 

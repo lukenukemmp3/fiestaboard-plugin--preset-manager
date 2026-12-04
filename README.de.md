@@ -1,0 +1,89 @@
+# fiestaboard-plugin--preset-manager
+
+[English](README.md)
+
+Preset-Verwaltung für [FiestaBoard](https://fiestaboard.app). Layouts mit festem Text, Farben und Slots anlegen und per API befüllen. Arbeitet mit Listen und Mappings aus dem [Library Manager](https://github.com/lukenukemmp3/fiestaboard-plugin--library-manager).
+
+Aktuell unterstütztes Gerät: Vestaboard Flagship (6 × 22).
+
+## Installation
+
+In FiestaBoard ein Plugin per Git-URL installieren:
+
+```
+https://github.com/lukenukemmp3/fiestaboard-plugin--preset-manager
+```
+
+Branch leer lassen für die stabile Version oder `beta` für den neuesten Stand. Optional, aber empfohlen: zusätzlich den Library Manager installieren.
+
+## Presets
+
+Jedes Preset hat einen **Key**, einen **Namen**, ein **Gerät**, ein **Layout**, **Standardfarben**, die Option, Textblöcke vertikal zu zentrieren, und optional **Mappings**.
+
+### Layout-Syntax
+
+| Syntax | Bedeutung |
+|---|---|
+| beliebiges Zeichen | fester Text, 1 Kachel |
+| Leerzeichen | leere Kachel |
+| `{63}`–`{71}`, `{red}` … `{black}` | feste Farbe |
+| `[P1]`–`[P6]` | Farbe aus dem Aufruf bzw. den Standardfarben (zyklisch verteilt) |
+| `[1]` | Slot für Variable 1 bis zum Zeilenende |
+| `[1:14]` | Slot, 14 Kacheln breit |
+| `[1:14:c]` | ausgerichtet: `l` links, `c` Mitte, `r` rechts |
+| gleicher Slot in mehreren Zeilen | Textblock mit Umbruch |
+
+## Verwendung
+
+1. Preset rendern:
+
+   ```
+   POST /v1/plugins/preset_manager/receive
+   {"key": "standard", "vars": ["Hallo", "Welt"], "colors": ["orange", "white"]}
+   ```
+
+   `colors` ist optional; ohne gelten die Standardfarben des Presets. Das Ergebnis wird gespeichert und übersteht Neustarts.
+
+2. Anzeigen:
+
+   ```
+   POST /v1/boards/<board>/message
+   {"plugin_id": "preset_manager"}
+   ```
+
+## Listen und Mappings
+
+Eine Variable kann den Library Manager nutzen:
+
+| Variable | Ergebnis |
+|---|---|
+| `[list:zitate]` | Zufallseintrag aus Liste `zitate` |
+| `[list:heimkehr\|Anna\|Ben]` | Zufallseintrag, `{1}` → Anna, `{2}` → Ben (fehlende Werte bleiben leer, überzählige werden ignoriert) |
+| `[map:bundesliga\|FC Schalke 04]` | Wert dieses Schlüssels aus Mapping `bundesliga`; ohne Treffer der Schlüssel selbst |
+
+### Automatische Mappings
+
+**Mappings** (pro Preset) wendet Mappings automatisch auf alle Variablen an, ohne Syntax:
+
+- leer: keine
+- **All mappings**: alle Mappings der Bibliothek (bei doppeltem Schlüssel gewinnt das erste Mapping)
+- ein oder mehrere Mappings: nur diese, in der gewählten Reihenfolge (das erste gewinnt)
+
+**Replace** legt fest, wie ersetzt wird:
+
+- **Whole value only** (Standard): Eine Variable wird nur ersetzt, wenn sie als Ganzes einem Schlüssel entspricht – `Borussia Dortmund` → `BVB`.
+- **Every occurrence**: Jeder Treffer im Text wird ersetzt – `Heute: Borussia Dortmund` → `Heute: BVB`. Längere Schlüssel gehen vor, ersetzt werden nur ganze Wörter (`Bayern` ändert nichts an `Bayernliga`).
+
+Groß-/Kleinschreibung und überflüssige Leerzeichen spielen keine Rolle. Variablen mit `[list:…]` oder `[map:…]` werden nicht automatisch gemappt.
+
+## Template-Variablen
+
+`{{preset_manager.key}}` und `{{preset_manager.timestamp}}` beschreiben das zuletzt gerenderte Preset.
+
+## Sprache
+
+**Language of messages** stellt Prüf- und Fehlermeldungen auf Englisch oder Deutsch. Das Einstellungsformular selbst ist englisch.
+
+## Lizenz
+
+MIT

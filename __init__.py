@@ -6,8 +6,9 @@ Flow:
     2. POST /v1/boards/primary/message          {"plugin_id": "preset_manager"}
 
 Layout syntax: see the legend in the settings form (manifest.json).
+Lists and mappings come from the Library Manager plugin
+(``<data>/library_manager/lists.json`` and ``mappings.json``).
 Other plugins read ``<data>/preset_manager/presets.json``.
-Lists come from the Library Manager plugin (``<data>/library_manager/lists.json``).
 """
 
 from __future__ import annotations
@@ -19,15 +20,108 @@ import random
 import re
 import tempfile
 import threading
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
 from typing import Any
 
 from src.paths import get_data_dir
-from src.plugins.base import PluginBase, PluginResult
+from src.plugins.base import Option, OptionsRequest, OptionsUnavailable, PluginBase, PluginResult
 
 logger = logging.getLogger(__name__)
+
+# ═════════════════════════════════════════════════════════════════════════════
+# Messages
+# ═════════════════════════════════════════════════════════════════════════════
+
+MESSAGES: dict[str, dict[str, str]] = {
+    "en": {
+        "rows_too_many": "{rows} rows, at most {max} allowed",
+        "one_open_slot": "Row {r}: only one slot without width per row",
+        "no_room": "Row {r}: no room for slot [{slot}]",
+        "too_wide": "Row {r}: {used} tiles, at most {max} allowed",
+        "zero_width": "Row {r}: slot with width 0",
+        "dup_slot": "Row {r}: the same slot appears twice in one row",
+        "unknown_color": "Unknown colour: {c}",
+        "list_missing": "List '{id}' not found (is Library Manager enabled and saved?)",
+        "list_empty": "List '{id}' is empty",
+        "map_missing": "Mapping '{id}' not found (is Library Manager enabled and saved?)",
+        "preset_invalid": "Preset {i}: invalid",
+        "invalid_key": "{label}: invalid key (lowercase letters, digits, - and _)",
+        "dup_key": "{label}: key is used twice",
+        "unknown_device": "{label}: unknown device {device}",
+        "unknown_mode": "{label}: unknown mapping mode {mode}",
+        "bad_mappings": "{label}: mappings must be a list",
+        "expected_payload": 'Expected: {{"key": "<preset>", "vars": [...], "colors": [...]}}',
+        "vars_list": "vars must be a list",
+        "unknown_preset": "Unknown preset: {key}",
+        "layout_of": "Layout of '{key}': {err}",
+        "no_state": "No preset received yet (send one via receive)",
+        "wrong_size": "Preset '{key}' is for {rows}×{cols}, board is {brows}×{bcols}",
+        "opt_all": "All mappings",
+        "opt_entries": "{n} entries",
+        "opt_unavailable": "Library Manager has no mappings yet (installed, enabled and saved?)",
+    },
+    "de": {
+        "rows_too_many": "{rows} Zeilen, erlaubt sind {max}",
+        "one_open_slot": "Zeile {r}: nur ein Slot ohne Breite pro Zeile",
+        "no_room": "Zeile {r}: kein Platz für Slot [{slot}]",
+        "too_wide": "Zeile {r}: {used} Kacheln, erlaubt sind {max}",
+        "zero_width": "Zeile {r}: Slot mit Breite 0",
+        "dup_slot": "Zeile {r}: derselbe Slot mehrfach in einer Zeile",
+        "unknown_color": "Unbekannte Farbe: {c}",
+        "list_missing": "Liste „{id}“ nicht gefunden (Library Manager aktiv und gespeichert?)",
+        "list_empty": "Liste „{id}“ ist leer",
+        "map_missing": "Mapping „{id}“ nicht gefunden (Library Manager aktiv und gespeichert?)",
+        "preset_invalid": "Preset {i}: ungültig",
+        "invalid_key": "{label}: Key ungültig (Kleinbuchstaben, Ziffern, - und _)",
+        "dup_key": "{label}: Key doppelt",
+        "unknown_device": "{label}: unbekanntes Gerät {device}",
+        "unknown_mode": "{label}: unbekannter Mapping-Modus {mode}",
+        "bad_mappings": "{label}: Mappings müssen eine Liste sein",
+        "expected_payload": 'Erwartet: {{"key": "<preset>", "vars": [...], "colors": [...]}}',
+        "vars_list": "vars muss eine Liste sein",
+        "unknown_preset": "Unbekanntes Preset: {key}",
+        "layout_of": "Layout von „{key}“: {err}",
+        "no_state": "Noch kein Preset per receive empfangen",
+        "wrong_size": "Preset „{key}“ ist für {rows}×{cols}, Board hat {brows}×{bcols}",
+        "opt_all": "Alle Mappings",
+        "opt_entries": "{n} Einträge",
+        "opt_unavailable": "Library Manager hat noch keine Mappings (installiert, aktiv und gespeichert?)",
+    },
+}
+
+
+def tr(lang: str, msg_id: str, /, **params: Any) -> str:
+    table = MESSAGES.get(lang) or MESSAGES["en"]
+    return (table.get(msg_id) or MESSAGES["en"][msg_id]).format(**params)
+
+
+def lang_of(config: dict[str, Any]) -> str:
+    lang = str(config.get("language") or "en")
+    return lang if lang in MESSAGES else "en"
+
+
+class LocalizedError(ValueError):
+    """Error that carries a message id so it can be shown in the configured language."""
+
+    def __init__(self, msg_id: str, **params: Any):
+        self.msg_id = msg_id
+        self.params = params
+        super().__init__(tr("en", msg_id, **params))
+
+    def text(self, lang: str) -> str:
+        return tr(lang, self.msg_id, **self.params)
+
+
+class LayoutError(LocalizedError):
+    pass
+
+
+def err_text(exc: Exception, lang: str) -> str:
+    return exc.text(lang) if isinstance(exc, LocalizedError) else str(exc)
+
 
 # ═════════════════════════════════════════════════════════════════════════════
 # Render core (deliberately free of FiestaBoard dependencies)
@@ -44,6 +138,8 @@ COLOR_NAMES = {
 }
 ELLIPSIS = "..."
 KEY_RE = re.compile(r"^[a-z0-9][a-z0-9_-]*$")
+MAPPING_MODES = ("value", "all")
+ALL_MAPPINGS = "*"
 
 # Characters the board can display (♥/❤/° = code 62)
 ALLOWED = set("ABCDEFGHIJKLMNOPQRSTUVWXYZ1234567890 !@#$()-+&=;:'\"%,./?❤")
@@ -57,11 +153,8 @@ TOKEN_RE = re.compile(
     re.IGNORECASE,
 )
 LIST_RE = re.compile(r"^\s*\[list:([a-z0-9][a-z0-9_-]*)((?:\|[^\]]*)?)\]\s*$")
+MAP_RE = re.compile(r"^\s*\[map:([a-z0-9][a-z0-9_-]*)\|([^\]]*)\]\s*$")
 PLACEHOLDER_RE = re.compile(r"\{(\d+)\}")
-
-
-class LayoutError(ValueError):
-    pass
 
 
 @dataclass
@@ -112,7 +205,7 @@ def parse_layout(raw: str, rows: int, cols: int) -> Layout:
     while lines and lines[-1] == "" and len(lines) > rows:
         lines.pop()
     if len(lines) > rows:
-        raise LayoutError(f"{len(lines)} rows, at most {rows} allowed")
+        raise LayoutError("rows_too_many", rows=len(lines), max=rows)
     lines += [""] * (rows - len(lines))
 
     layout = Layout()
@@ -129,7 +222,7 @@ def parse_layout(raw: str, rows: int, cols: int) -> Layout:
                 seg = Segment("slot", slot=int(m.group("snum")), width=width, align=(m.group("salign") or "l").lower())
                 if width == 0:
                     if open_slot is not None:
-                        raise LayoutError(f"Row {r + 1}: only one slot without width per row")
+                        raise LayoutError("one_open_slot", r=r + 1)
                     open_slot = seg
                 segs.append(seg)
             else:
@@ -139,16 +232,16 @@ def parse_layout(raw: str, rows: int, cols: int) -> Layout:
         used = sum(1 if s.kind != "slot" else s.width for s in segs)
         if open_slot is not None:
             if used >= cols:
-                raise LayoutError(f"Row {r + 1}: no room for slot [{open_slot.slot}]")
+                raise LayoutError("no_room", r=r + 1, slot=open_slot.slot)
             open_slot.width = cols - used
             used = cols
         if used > cols:
-            raise LayoutError(f"Row {r + 1}: {used} tiles, at most {cols} allowed")
+            raise LayoutError("too_wide", r=r + 1, used=used, max=cols)
         if any(s.kind == "slot" and s.width < 1 for s in segs):
-            raise LayoutError(f"Row {r + 1}: slot with width 0")
+            raise LayoutError("zero_width", r=r + 1)
         nums = [s.slot for s in segs if s.kind == "slot"]
         if len(nums) != len(set(nums)):
-            raise LayoutError(f"Row {r + 1}: the same slot appears twice in one row")
+            raise LayoutError("dup_slot", r=r + 1)
         layout.rows.append(segs)
         for s in segs:
             if s.kind == "slot":
@@ -171,7 +264,7 @@ def parse_colors(raw: Any) -> list[int]:
         elif s.isdigit() and (int(s) == 0 or 63 <= int(s) <= 71):
             out.append(int(s))
         else:
-            raise ValueError(f"Unknown colour: {item}")
+            raise LocalizedError("unknown_color", c=item)
     return out
 
 
@@ -235,17 +328,72 @@ def single_line(text: str, width: int) -> str:
     return fit(" ".join(text.split()), width)
 
 
-def expand_list(value: str, lists: dict[str, list[str]] | None) -> str:
-    """'[list:id|a|b]' → random entry with {1}=a, {2}=b; otherwise unchanged."""
-    m = LIST_RE.match(value)
-    if not m:
-        return value
+# --- Lists and mappings ---------------------------------------------------------
+
+
+def norm_key(key: str) -> str:
+    """Same rule as Library Manager: case-insensitive, surplus whitespace ignored."""
+    return " ".join(str(key).split()).casefold()
+
+
+@dataclass
+class MappingTable:
+    name: str
+    pairs: list[tuple[str, str]]
+    lookup: dict[str, str]
+
+
+def make_tables(raw: list[dict[str, Any]]) -> dict[str, MappingTable]:
+    tables: dict[str, MappingTable] = {}
+    for m in raw:
+        pairs = [(str(k), str(v)) for k, v in m.get("entries") or []]
+        lookup: dict[str, str] = {}
+        for k, v in pairs:
+            lookup.setdefault(norm_key(k), v)
+        tables[m["id"]] = MappingTable(str(m.get("name") or m["id"]), pairs, lookup)
+    return tables
+
+
+class Mapper:
+    """Automatic mapping for one preset: selected tables, whole value or every occurrence."""
+
+    def __init__(self, tables: dict[str, MappingTable], selected: list[str], mode: str):
+        ids = list(tables) if ALL_MAPPINGS in selected else [s for s in selected if s in tables]
+        self.lookup: dict[str, str] = {}
+        originals: list[str] = []
+        for tid in ids:  # first selected mapping wins on duplicate keys
+            for k, v in tables[tid].pairs:
+                nk = norm_key(k)
+                if nk and nk not in self.lookup:
+                    self.lookup[nk] = v
+                    originals.append(k)
+        self.mode = mode if mode in MAPPING_MODES else "value"
+        self.pattern: re.Pattern[str] | None = None
+        if self.mode == "all" and originals:
+            parts = [
+                r"(?<!\w)" + r"\s+".join(re.escape(w) for w in k.split()) + r"(?!\w)"
+                for k in sorted(originals, key=lambda k: len(" ".join(k.split())), reverse=True)
+            ]
+            self.pattern = re.compile("|".join(parts), re.IGNORECASE)
+
+    def apply(self, value: str) -> str:
+        if not self.lookup:
+            return value
+        if self.mode == "value":
+            return self.lookup.get(norm_key(value), value)
+        if self.pattern is None:
+            return value
+        return self.pattern.sub(lambda m: self.lookup.get(norm_key(m.group(0)), m.group(0)), value)
+
+
+def expand_list(m: re.Match, lists: dict[str, list[str]] | None) -> str:
+    """'[list:id|a|b]' → random entry with {1}=a, {2}=b."""
     lid = m.group(1)
     if lists is None or lid not in lists:
-        raise ValueError(f"List '{lid}' not found (is Library Manager enabled and saved?)")
+        raise LocalizedError("list_missing", id=lid)
     entries = lists[lid]
     if not entries:
-        raise ValueError(f"List '{lid}' is empty")
+        raise LocalizedError("list_empty", id=lid)
     args = m.group(2).split("|")[1:] if m.group(2) else []
     entry = random.choice(entries)
 
@@ -256,18 +404,40 @@ def expand_list(value: str, lists: dict[str, list[str]] | None) -> str:
     return PLACEHOLDER_RE.sub(repl, entry)
 
 
+def make_resolver(
+    lists: dict[str, list[str]] | None,
+    tables: dict[str, MappingTable] | None,
+    mapper: Mapper | None = None,
+) -> Callable[[str], str]:
+    """Value → text: [list:…], [map:…] or automatic mapping (in that order)."""
+
+    def resolve(value: str) -> str:
+        m = LIST_RE.match(value)
+        if m:
+            return expand_list(m, lists)
+        m = MAP_RE.match(value)
+        if m:
+            mid, key = m.group(1), m.group(2).strip()
+            if tables is None or mid not in tables:
+                raise LocalizedError("map_missing", id=mid)
+            return tables[mid].lookup.get(norm_key(key), key)
+        return mapper.apply(value) if mapper else value
+
+    return resolve
+
+
 def render(
     layout: Layout,
     values: list[str],
     colors: list[int],
     center: bool,
-    lists: dict[str, list[str]] | None = None,
+    resolve: Callable[[str], str] | None = None,
 ) -> list[str]:
     """Layout + values → board rows in FiestaBoard markup."""
     filled: dict[tuple[int, int], str] = {}  # (row, slot) → finished text
     for num, occurrences in layout.slots.items():
         raw = values[num - 1] if num - 1 < len(values) else ""
-        raw = expand_list(str(raw), lists).replace("\\n", "\n")
+        raw = (resolve(str(raw)) if resolve else str(raw)).replace("\\n", "\n")
         text = normalize(raw)
         if len(occurrences) == 1:
             row, seg = occurrences[0]
@@ -315,18 +485,34 @@ def state_path() -> Path:
 
 def write_json(path: Path, payload: Any) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=f".{path.stem}-", suffix=".json")
+    fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=f".{path.stem}-", suffix=".tmp")
     with os.fdopen(fd, "w", encoding="utf-8") as f:
         json.dump(payload, f, ensure_ascii=False, indent=2)
     os.replace(tmp, path)
 
 
-def load_lists() -> dict[str, list[str]] | None:
-    """Lists from Library Manager (<data>/library_manager/lists.json) or None."""
+def _read_library(name: str) -> dict[str, Any] | None:
     try:
-        data = json.loads((get_data_dir() / LIBRARY_ID / "lists.json").read_text(encoding="utf-8"))
-        return {x["id"]: list(x.get("entries") or []) for x in data.get("lists", [])}
-    except (OSError, ValueError, KeyError, TypeError):
+        return json.loads((get_data_dir() / LIBRARY_ID / name).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+
+
+def load_lists() -> dict[str, list[str]] | None:
+    """Lists from Library Manager or None."""
+    data = _read_library("lists.json")
+    try:
+        return {x["id"]: list(x.get("entries") or []) for x in data["lists"]} if data else None
+    except (KeyError, TypeError):
+        return None
+
+
+def load_mappings() -> dict[str, MappingTable] | None:
+    """Mappings from Library Manager or None."""
+    data = _read_library("mappings.json")
+    try:
+        return make_tables(data["mappings"]) if data else None
+    except (KeyError, TypeError, ValueError):
         return None
 
 
@@ -344,6 +530,10 @@ class PresetManagerPlugin(PluginBase):
     def plugin_id(self) -> str:
         return PLUGIN_ID
 
+    @property
+    def lang(self) -> str:
+        return lang_of(self.config)
+
     # --- Configuration --------------------------------------------------------
 
     def _presets(self, config: dict[str, Any] | None = None) -> dict[str, dict[str, Any]]:
@@ -355,30 +545,36 @@ class PresetManagerPlugin(PluginBase):
 
     def validate_config(self, config: dict[str, Any]) -> list[str]:
         errors = list(super().validate_config(config) or [])
+        lang = lang_of(config)
         seen: set[str] = set()
         for i, p in enumerate(config.get("presets") or [], start=1):
             if not isinstance(p, dict):
-                errors.append(f"Preset {i}: invalid")
+                errors.append(tr(lang, "preset_invalid", i=i))
                 continue
             key = str(p.get("key") or "").strip()
             label = f"Preset '{key}'" if key else f"Preset {i}"
             if not KEY_RE.match(key):
-                errors.append(f"{label}: invalid key (lowercase letters, digits, - and _)")
+                errors.append(tr(lang, "invalid_key", label=label))
             elif key in seen:
-                errors.append(f"{label}: key is used twice")
+                errors.append(tr(lang, "dup_key", label=label))
             seen.add(key)
+            mode = p.get("mapping_mode") or "value"
+            if mode not in MAPPING_MODES:
+                errors.append(tr(lang, "unknown_mode", label=label, mode=mode))
+            if p.get("mappings") is not None and not isinstance(p.get("mappings"), list):
+                errors.append(tr(lang, "bad_mappings", label=label))
             device = p.get("device") or DEFAULT_DEVICE
             if device not in DEVICES:
-                errors.append(f"{label}: unknown device {device}")
+                errors.append(tr(lang, "unknown_device", label=label, device=device))
                 continue
             try:
                 parse_layout(p.get("layout") or "", *DEVICES[device])
             except LayoutError as exc:
-                errors.append(f"{label}: {exc}")
+                errors.append(f"{label}: {exc.text(lang)}")
             try:
                 parse_colors(p.get("colors"))
-            except ValueError as exc:
-                errors.append(f"{label}: {exc}")
+            except LocalizedError as exc:
+                errors.append(f"{label}: {exc.text(lang)}")
         return errors
 
     def on_config_change(self, old_config: dict[str, Any], new_config: dict[str, Any]) -> None:
@@ -395,21 +591,40 @@ class PresetManagerPlugin(PluginBase):
         except OSError as exc:
             logger.error("%s: could not write presets.json: %s", PLUGIN_ID, exc)
 
+    # --- Mapping picker -------------------------------------------------------
+
+    def get_options(self, request: OptionsRequest) -> list[Option]:
+        if request.options_id != "mappings":
+            raise NotImplementedError(request.options_id)
+        tables = load_mappings()
+        if not tables:
+            raise OptionsUnavailable(tr(self.lang, "opt_unavailable"))
+        options = [Option(value=ALL_MAPPINGS, label=tr(self.lang, "opt_all"))]
+        for tid, table in tables.items():
+            options.append(
+                Option(value=tid, label=table.name, description=f"{tid} · {tr(self.lang, 'opt_entries', n=len(table.pairs))}")
+            )
+        return options
+
     # --- receive --------------------------------------------------------------
 
     def receive_payload(self, payload: dict[str, Any], headers: dict[str, str], raw_body: bytes = b"") -> None:
+        lang = self.lang
         key = payload.get("key")
         values = payload.get("vars", [])
         if not isinstance(key, str):
-            raise ValueError('Expected: {"key": "<preset>", "vars": [...], "colors": [...]}')
+            raise ValueError(tr(lang, "expected_payload"))
         if not isinstance(values, list):
-            raise ValueError("vars must be a list")
+            raise ValueError(tr(lang, "vars_list"))
         preset = self._presets().get(key.strip())
         if preset is None:
-            raise ValueError(f"Unknown preset: {key}")
+            raise ValueError(tr(lang, "unknown_preset", key=key))
 
         device = preset.get("device") or DEFAULT_DEVICE
         rows, cols = DEVICES[device]
+        tables = load_mappings()
+        selected = [str(s) for s in preset.get("mappings") or []]
+        mapper = Mapper(tables, selected, preset.get("mapping_mode") or "value") if tables and selected else None
         try:
             layout = parse_layout(preset.get("layout") or "", rows, cols)
             colors = parse_colors(payload["colors"]) if payload.get("colors") else parse_colors(preset.get("colors"))
@@ -418,10 +633,12 @@ class PresetManagerPlugin(PluginBase):
                 ["" if v is None else str(v) for v in values],
                 colors,
                 bool(preset.get("center_vertically", True)),
-                load_lists(),
+                make_resolver(load_lists(), tables, mapper),
             )
         except LayoutError as exc:
-            raise ValueError(f"Layout of '{key}': {exc}") from exc
+            raise ValueError(tr(lang, "layout_of", key=key, err=exc.text(lang))) from exc
+        except LocalizedError as exc:
+            raise ValueError(exc.text(lang)) from exc
 
         state = {
             "key": key.strip(),
@@ -446,12 +663,15 @@ class PresetManagerPlugin(PluginBase):
         with self._lock:
             state = dict(self._state) if self._state else None
         if not state:
-            return PluginResult(available=False, error="No preset received yet (send one via receive)")
+            return PluginResult(available=False, error=tr(self.lang, "no_state"))
         rows, cols = DEVICES.get(state.get("device"), DEVICES[DEFAULT_DEVICE])
         if self.board is not None and (self.board.rows, self.board.cols) != (rows, cols):
             return PluginResult(
                 available=False,
-                error=f"Preset '{state['key']}' is for {rows}×{cols}, board is {self.board.rows}×{self.board.cols}",
+                error=tr(
+                    self.lang, "wrong_size", key=state["key"], rows=rows, cols=cols,
+                    brows=self.board.rows, bcols=self.board.cols,
+                ),
             )
         return PluginResult(
             available=True,

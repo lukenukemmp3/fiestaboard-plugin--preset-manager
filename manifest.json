@@ -1,8 +1,8 @@
 {
   "id": "preset_manager",
   "name": "Preset Manager",
-  "version": "0.2.0",
-  "description": "Presets with a fixed layout and slots. Values and colours are sent via receive (Homey, scripts, automations).",
+  "version": "0.3.0",
+  "description": "Presets with a fixed layout and slots. Values and colours are sent via receive (Homey, scripts, automations). Uses lists and mappings from Library Manager.",
   "author": "lukenukem.mp3",
   "icon": "layout-template",
   "category": "utility",
@@ -29,15 +29,19 @@
             "device": {
               "type": "string",
               "title": "Device",
-              "enum": ["vestaboard_flagship"],
-              "enumNames": ["Vestaboard Flagship (6 × 22)"],
+              "enum": [
+                "vestaboard_flagship"
+              ],
+              "enumNames": [
+                "Vestaboard Flagship (6 × 22)"
+              ],
               "default": "vestaboard_flagship"
             },
             "layout": {
               "type": "string",
               "title": "Layout",
               "ui:widget": "textarea",
-              "description": "1 character = 1 tile · 6 rows of 22 tiles\nSpace = blank tile · letters/digits = fixed text\n{63}–{71} or {red} … {black} = fixed colour\n[P1]–[P6] = colour from the request or the preset (distributed cyclically)\n[1] = slot for variable 1 up to the end of the row\n[1:14] = 14 tiles wide · [1:14:c] centred (l = left, c = centre, r = right)\nSame slot in several rows = text block with word wrap\nA variable written as [list:id|a|b] is replaced by a random entry of that Library Manager list ({1} = a, {2} = b)"
+              "description": "1 character = 1 tile · 6 rows of 22 tiles\nSpace = blank tile · letters/digits = fixed text\n{63}–{71} or {red} … {black} = fixed colour\n[P1]–[P6] = colour from the request or the preset (distributed cyclically)\n[1] = slot for variable 1 up to the end of the row\n[1:14] = 14 tiles wide · [1:14:c] centred (l = left, c = centre, r = right)\nSame slot in several rows = text block with word wrap\nA variable written as [list:id|a|b] becomes a random entry of that Library Manager list ({1} = a, {2} = b)\nA variable written as [map:id|key] becomes the value of that key in the Library Manager mapping (key itself if not found)"
             },
             "colors": {
               "type": "string",
@@ -48,10 +52,52 @@
               "type": "boolean",
               "title": "Centre text blocks vertically",
               "default": true
+            },
+            "mappings": {
+              "type": "array",
+              "title": "Mappings",
+              "description": "Replace values automatically using Library Manager mappings. Empty = none.",
+              "items": {
+                "type": "string"
+              },
+              "ui:widget": "remote-options",
+              "ui:options": {
+                "options_id": "mappings",
+                "multiple": true,
+                "cache_seconds": 0,
+                "placeholder": "None"
+              },
+              "default": []
+            },
+            "mapping_mode": {
+              "type": "string",
+              "title": "Replace",
+              "enum": [
+                "value",
+                "all"
+              ],
+              "enumNames": [
+                "Whole value only",
+                "Every occurrence"
+              ],
+              "default": "value"
             }
           }
         },
         "default": []
+      },
+      "language": {
+        "type": "string",
+        "title": "Language of messages",
+        "enum": [
+          "en",
+          "de"
+        ],
+        "enumNames": [
+          "English",
+          "Deutsch"
+        ],
+        "default": "en"
       }
     }
   },
