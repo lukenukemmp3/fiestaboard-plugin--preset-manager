@@ -9,6 +9,8 @@ Layout syntax: see the legend in the settings form (manifest.json).
 Lists and mappings come from the Library Manager plugin
 (``<data>/library_manager/lists.json`` and ``mappings.json``).
 Pixel art: receive {"art": "<id>"} or {"art": "random", "category": "…"}.
+Only the ID is stored; the variant for the board's device is picked when the
+board renders (Library Manager may hold the same ID once per device).
 Other plugins read ``<data>/preset_manager/presets.json``.
 """
 
@@ -66,7 +68,10 @@ MESSAGES: dict[str, dict[str, str]] = {
         "opt_unavailable": "Library Manager has no mappings yet (installed, enabled and saved?)",
         "art_library": "Library Manager has no pixel art yet (installed, enabled and saved?)",
         "art_missing": "Pixel art '{id}' not found",
-        "art_none": "No pixel art matches (device {device}, category '{category}')",
+        "art_none": "No pixel art matches (category '{category}')",
+        "art_none_device": "No pixel art for {device} matches (category '{category}')",
+        "art_no_variant": "Pixel art '{id}' does not exist for {device}",
+        "art_device": "Pixel art is not supported on this board ({device})",
         "art_payload": 'Expected: {{"art": "<id>"}} or {{"art": "random", "category": "…", "exclude": [...]}}',
     },
     "de": {
@@ -97,7 +102,10 @@ MESSAGES: dict[str, dict[str, str]] = {
         "opt_unavailable": "Library Manager hat noch keine Mappings (installiert, aktiv und gespeichert?)",
         "art_library": "Library Manager hat noch keine Pixelart (installiert, aktiv und gespeichert?)",
         "art_missing": "Pixelart „{id}“ nicht gefunden",
-        "art_none": "Keine passende Pixelart (Gerät {device}, Kategorie „{category}“)",
+        "art_none": "Keine passende Pixelart (Kategorie „{category}“)",
+        "art_none_device": "Keine passende Pixelart für {device} (Kategorie „{category}“)",
+        "art_no_variant": "Pixelart „{id}“ gibt es nicht für {device}",
+        "art_device": "Pixelart wird auf diesem Board nicht unterstützt ({device})",
         "art_payload": 'Erwartet: {{"art": "<id>"}} oder {{"art": "random", "category": "…", "exclude": [...]}}',
     },
 }
@@ -484,6 +492,9 @@ def render(
 PLUGIN_ID = "preset_manager"
 LIBRARY_ID = "library_manager"
 DEFAULT_DEVICE = "vestaboard_flagship"
+# BoardContext.device_type → device model id used in Library Manager's pixel art
+BOARD_DEVICES = {"flagship": "vestaboard_flagship", "note": "vestaboard_note"}
+DEVICE_LABELS = {"vestaboard_flagship": "Vestaboard Flagship", "vestaboard_note": "Vestaboard Note"}
 
 
 def data_dir() -> Path:
@@ -527,6 +538,16 @@ def load_pixelart() -> list[dict[str, Any]] | None:
         return None
 
 
+def art_pool(arts: list[dict[str, Any]], category: str, skip: set[str], device: str | None = None) -> list[dict[str, Any]]:
+    """Pixel art matching category/exclude (and device, if given)."""
+    return [
+        a for a in arts
+        if (device is None or a.get("device") == device)
+        and a["id"] not in skip
+        and (not category or category in (a.get("categories") or []))
+    ]
+
+
 def art_lines(codes: list[list[int]]) -> list[str]:
     """Character codes → board rows in FiestaBoard markup."""
     return [characters_to_message([row]) for row in codes]
@@ -546,6 +567,7 @@ class PresetManagerPlugin(PluginBase):
         super().__init__(manifest)
         self._lock = threading.Lock()
         self._state: dict[str, Any] | None = None
+        self._picks: dict[str, str] = {}  # board key → art ID drawn for {"art": "random"}
         try:
             self._state = json.loads(state_path().read_text(encoding="utf-8"))
         except (OSError, ValueError):
@@ -681,7 +703,11 @@ class PresetManagerPlugin(PluginBase):
         )
 
     def _receive_art(self, payload: dict[str, Any]) -> None:
-        """{"art": "<id>"} or {"art": "random", "category": "…", "exclude": [...], "device": "…"}."""
+        """{"art": "<id>"} or {"art": "random", "category": "…", "exclude": [...]}.
+
+        Only checks that something matches and stores the request; the variant
+        for the board's device is picked in fetch_data.
+        """
         lang = self.lang
         wanted = payload.get("art")
         exclude = payload.get("exclude") or []
@@ -692,31 +718,20 @@ class PresetManagerPlugin(PluginBase):
             raise ValueError(tr(lang, "art_library"))
         wanted = wanted.strip()
         if wanted.lower() == "random":
-            device = str(payload.get("device") or DEFAULT_DEVICE)
             category = str(payload.get("category") or "").strip().lower()
-            skip = {str(e).strip() for e in exclude}
-            pool = [
-                a for a in arts
-                if a.get("device") == device
-                and a["id"] not in skip
-                and (not category or category in (a.get("categories") or []))
-            ]
-            if not pool:
-                raise ValueError(tr(lang, "art_none", device=device, category=category))
-            art = random.choice(pool)
+            skip = sorted({str(e).strip() for e in exclude})
+            if not art_pool(arts, category, set(skip)):
+                raise ValueError(tr(lang, "art_none", category=category))
+            state = {"type": "pixelart", "art": "random", "key": "random", "name": "random",
+                     "category": category, "exclude": skip}
         else:
             art = next((a for a in arts if a["id"] == wanted), None)
             if art is None:
                 raise ValueError(tr(lang, "art_missing", id=wanted))
-        self._store(
-            {
-                "type": "pixelart",
-                "key": art["id"],
-                "name": str(art.get("name") or art["id"]),
-                "device": art.get("device") or DEFAULT_DEVICE,
-                "lines": art_lines(art["codes"]),
-            }
-        )
+            state = {"type": "pixelart", "art": art["id"], "key": art["id"], "name": str(art.get("name") or art["id"])}
+        with self._lock:
+            self._picks = {}
+        self._store(state)
 
     def _store(self, state: dict[str, Any]) -> None:
         state["timestamp"] = datetime.now().astimezone().isoformat(timespec="seconds")
@@ -731,11 +746,55 @@ class PresetManagerPlugin(PluginBase):
 
     # --- Display --------------------------------------------------------------
 
+    def _resolve_art(self, state: dict[str, Any]) -> dict[str, Any]:
+        """Stored art request → variant for the board's device (random: drawn once per board)."""
+        lang = self.lang
+        board = self.board
+        if board is None:
+            device, board_key = DEFAULT_DEVICE, "default"
+        else:
+            device = BOARD_DEVICES.get(board.device_type)
+            board_key = str(board.key)
+            if device is None:
+                raise ValueError(tr(lang, "art_device", device=board.device_type))
+        label = DEVICE_LABELS.get(device, device)
+        arts = load_pixelart()
+        if not arts:
+            raise ValueError(tr(lang, "art_library"))
+        wanted = state["art"]
+        if wanted == "random":
+            with self._lock:
+                picked = self._picks.get(board_key)
+            art = next((a for a in arts if a["id"] == picked and a.get("device") == device), None)
+            if art is None:
+                pool = art_pool(arts, state.get("category") or "", set(state.get("exclude") or []), device)
+                if not pool:
+                    raise ValueError(tr(lang, "art_none_device", device=label, category=state.get("category") or ""))
+                art = random.choice(pool)
+                with self._lock:
+                    self._picks[board_key] = art["id"]
+        else:
+            art = next((a for a in arts if a["id"] == wanted and a.get("device") == device), None)
+            if art is None:
+                raise ValueError(tr(lang, "art_no_variant", id=wanted, device=label))
+        return {
+            **state,
+            "key": art["id"],
+            "name": str(art.get("name") or art["id"]),
+            "device": device,
+            "lines": art_lines(art["codes"]),
+        }
+
     def fetch_data(self) -> PluginResult:
         with self._lock:
             state = dict(self._state) if self._state else None
         if not state:
             return PluginResult(available=False, error=tr(self.lang, "no_state"))
+        if state.get("type") == "pixelart" and "art" in state:
+            try:
+                state = self._resolve_art(state)
+            except ValueError as exc:
+                return PluginResult(available=False, error=str(exc))
         rows, cols = DEVICES.get(state.get("device"), DEVICES[DEFAULT_DEVICE])
         if self.board is not None and (self.board.rows, self.board.cols) != (rows, cols):
             return PluginResult(

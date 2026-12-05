@@ -1,7 +1,7 @@
 {
   "id": "preset_manager",
   "name": "Preset Manager",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "description": "Presets with a fixed layout and slots, plus pixel art from Library Manager. Values and colours are sent via receive (Homey, scripts, automations).",
   "author": "lukenukem.mp3",
   "icon": "layout-template",
