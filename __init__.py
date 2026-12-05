@@ -8,7 +8,7 @@ Flow:
 Layout syntax: see the legend in the settings form (manifest.json).
 Lists and mappings come from the Library Manager plugin
 (``<data>/library_manager/lists.json`` and ``mappings.json``).
-Pixel art: receive {"art": "<id>"} or {"art": "random", "category": "…"}.
+Pixelart: receive {"art": "<id>"} or {"art": "random", "category": "…"}.
 Only the ID is stored; the variant for the board's device is picked when the
 board renders (Library Manager may hold the same ID once per device).
 Other plugins read ``<data>/preset_manager/presets.json``.
@@ -66,12 +66,12 @@ MESSAGES: dict[str, dict[str, str]] = {
         "opt_all": "All mappings",
         "opt_entries": "{n} entries",
         "opt_unavailable": "Library Manager has no mappings yet (installed, enabled and saved?)",
-        "art_library": "Library Manager has no pixel art yet (installed, enabled and saved?)",
-        "art_missing": "Pixel art '{id}' not found",
-        "art_none": "No pixel art matches (category '{category}')",
-        "art_none_device": "No pixel art for {device} matches (category '{category}')",
-        "art_no_variant": "Pixel art '{id}' does not exist for {device}",
-        "art_device": "Pixel art is not supported on this board ({device})",
+        "art_library": "Library Manager has no Pixelart yet (installed, enabled and saved?)",
+        "art_missing": "Pixelart '{id}' not found",
+        "art_none": "No Pixelart matches (category '{category}')",
+        "art_none_device": "No Pixelart for {device} matches (category '{category}')",
+        "art_no_variant": "Pixelart '{id}' does not exist for {device}",
+        "art_device": "Pixelart is not supported on this board ({device})",
         "art_payload": 'Expected: {{"art": "<id>"}} or {{"art": "random", "category": "…", "exclude": [...]}}',
     },
     "de": {
@@ -492,7 +492,7 @@ def render(
 PLUGIN_ID = "preset_manager"
 LIBRARY_ID = "library_manager"
 DEFAULT_DEVICE = "vestaboard_flagship"
-# BoardContext.device_type → device model id used in Library Manager's pixel art
+# BoardContext.device_type → device model id used in Library Manager's Pixelart
 BOARD_DEVICES = {"flagship": "vestaboard_flagship", "note": "vestaboard_note"}
 DEVICE_LABELS = {"vestaboard_flagship": "Vestaboard Flagship", "vestaboard_note": "Vestaboard Note"}
 
@@ -530,7 +530,7 @@ def load_lists() -> dict[str, list[str]] | None:
 
 
 def load_pixelart() -> list[dict[str, Any]] | None:
-    """Pixel art from Library Manager or None."""
+    """Pixelart from Library Manager or None."""
     data = _read_library("pixelart.json")
     try:
         return [a for a in data["pixelart"] if isinstance(a, dict) and a.get("id")] if data else None
@@ -539,7 +539,7 @@ def load_pixelart() -> list[dict[str, Any]] | None:
 
 
 def art_pool(arts: list[dict[str, Any]], category: str, skip: set[str], device: str | None = None) -> list[dict[str, Any]]:
-    """Pixel art matching category/exclude (and device, if given)."""
+    """Pixelart matching category/exclude (and device, if given)."""
     return [
         a for a in arts
         if (device is None or a.get("device") == device)
