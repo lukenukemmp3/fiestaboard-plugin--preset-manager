@@ -2,7 +2,7 @@
 
 [Deutsch](README.de.md)
 
-A preset management tool for [FiestaBoard](https://fiestaboard.app). Define layouts with fixed text, colours and slots, then fill them via API. Works with lists and mappings from [Library Manager](https://github.com/lukenukemmp3/fiestaboard-plugin--library-manager).
+A preset management tool for [FiestaBoard](https://fiestaboard.app). Define layouts with fixed text, colours and slots, then fill them via API. Works with lists, mappings and pixel art from [Library Manager](https://github.com/lukenukemmp3/fiestaboard-plugin--library-manager).
 
 Currently supported device: Vestaboard Flagship (6 × 22).
 
@@ -76,9 +76,32 @@ A variable can use the Library Manager:
 
 Matching ignores case and surplus spaces. Variables using `[list:…]` or `[map:…]` are not mapped automatically.
 
+## Pixel art
+
+Pixel art from Library Manager is shown without a preset:
+
+```
+POST /v1/plugins/preset_manager/receive
+{"art": "ballons"}
+```
+
+or at random:
+
+```
+{"art": "random"}
+{"art": "random", "category": "rainbows", "exclude": ["regenbogen1"]}
+```
+
+Random picks only pixel art for the Vestaboard Flagship unless `"device": "vestaboard_note"` is given. Then show it with `message` as above.
+
 ## Template variables
 
-`{{preset_manager.key}}` and `{{preset_manager.timestamp}}` describe the last rendered preset.
+| Variable | Content |
+|---|---|
+| `{{preset_manager.type}}` | `preset` or `pixelart` |
+| `{{preset_manager.key}}` | key of the preset or ID of the pixel art |
+| `{{preset_manager.name}}` | its name |
+| `{{preset_manager.timestamp}}` | time of the last receive |
 
 ## Language
 

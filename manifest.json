@@ -1,8 +1,8 @@
 {
   "id": "preset_manager",
   "name": "Preset Manager",
-  "version": "0.3.0",
-  "description": "Presets with a fixed layout and slots. Values and colours are sent via receive (Homey, scripts, automations). Uses lists and mappings from Library Manager.",
+  "version": "0.4.0",
+  "description": "Presets with a fixed layout and slots, plus pixel art from Library Manager. Values and colours are sent via receive (Homey, scripts, automations).",
   "author": "lukenukem.mp3",
   "icon": "layout-template",
   "category": "utility",
@@ -103,10 +103,20 @@
   },
   "variables": {
     "simple": {
+      "type": {
+        "description": "What was rendered last: preset or pixelart",
+        "type": "string",
+        "example": "preset"
+      },
       "key": {
-        "description": "Key of the last displayed preset",
+        "description": "Key of the last preset or ID of the last pixel art",
         "type": "string",
         "example": "standard"
+      },
+      "name": {
+        "description": "Name of the last preset or pixel art",
+        "type": "string",
+        "example": "Standard"
       },
       "timestamp": {
         "description": "Time of the last receive (ISO)",

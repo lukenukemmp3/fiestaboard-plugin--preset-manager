@@ -8,6 +8,7 @@ Flow:
 Layout syntax: see the legend in the settings form (manifest.json).
 Lists and mappings come from the Library Manager plugin
 (``<data>/library_manager/lists.json`` and ``mappings.json``).
+Pixel art: receive {"art": "<id>"} or {"art": "random", "category": "…"}.
 Other plugins read ``<data>/preset_manager/presets.json``.
 """
 
@@ -26,6 +27,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
+from src.board_chars import characters_to_message
 from src.paths import get_data_dir
 from src.plugins.base import Option, OptionsRequest, OptionsUnavailable, PluginBase, PluginResult
 
@@ -62,6 +64,10 @@ MESSAGES: dict[str, dict[str, str]] = {
         "opt_all": "All mappings",
         "opt_entries": "{n} entries",
         "opt_unavailable": "Library Manager has no mappings yet (installed, enabled and saved?)",
+        "art_library": "Library Manager has no pixel art yet (installed, enabled and saved?)",
+        "art_missing": "Pixel art '{id}' not found",
+        "art_none": "No pixel art matches (device {device}, category '{category}')",
+        "art_payload": 'Expected: {{"art": "<id>"}} or {{"art": "random", "category": "…", "exclude": [...]}}',
     },
     "de": {
         "rows_too_many": "{rows} Zeilen, erlaubt sind {max}",
@@ -89,6 +95,10 @@ MESSAGES: dict[str, dict[str, str]] = {
         "opt_all": "Alle Mappings",
         "opt_entries": "{n} Einträge",
         "opt_unavailable": "Library Manager hat noch keine Mappings (installiert, aktiv und gespeichert?)",
+        "art_library": "Library Manager hat noch keine Pixelart (installiert, aktiv und gespeichert?)",
+        "art_missing": "Pixelart „{id}“ nicht gefunden",
+        "art_none": "Keine passende Pixelart (Gerät {device}, Kategorie „{category}“)",
+        "art_payload": 'Erwartet: {{"art": "<id>"}} oder {{"art": "random", "category": "…", "exclude": [...]}}',
     },
 }
 
@@ -129,6 +139,7 @@ def err_text(exc: Exception, lang: str) -> str:
 
 DEVICES: dict[str, tuple[int, int]] = {
     "vestaboard_flagship": (6, 22),
+    "vestaboard_note": (3, 15),
 }
 
 COLOR_NAMES = {
@@ -507,6 +518,20 @@ def load_lists() -> dict[str, list[str]] | None:
         return None
 
 
+def load_pixelart() -> list[dict[str, Any]] | None:
+    """Pixel art from Library Manager or None."""
+    data = _read_library("pixelart.json")
+    try:
+        return [a for a in data["pixelart"] if isinstance(a, dict) and a.get("id")] if data else None
+    except (KeyError, TypeError):
+        return None
+
+
+def art_lines(codes: list[list[int]]) -> list[str]:
+    """Character codes → board rows in FiestaBoard markup."""
+    return [characters_to_message([row]) for row in codes]
+
+
 def load_mappings() -> dict[str, MappingTable] | None:
     """Mappings from Library Manager or None."""
     data = _read_library("mappings.json")
@@ -609,6 +634,9 @@ class PresetManagerPlugin(PluginBase):
     # --- receive --------------------------------------------------------------
 
     def receive_payload(self, payload: dict[str, Any], headers: dict[str, str], raw_body: bytes = b"") -> None:
+        if "art" in payload:
+            self._receive_art(payload)
+            return
         lang = self.lang
         key = payload.get("key")
         values = payload.get("vars", [])
@@ -640,14 +668,58 @@ class PresetManagerPlugin(PluginBase):
         except LocalizedError as exc:
             raise ValueError(exc.text(lang)) from exc
 
-        state = {
-            "key": key.strip(),
-            "device": device,
-            "vars": values,
-            "colors": colors,
-            "lines": lines,
-            "timestamp": datetime.now().astimezone().isoformat(timespec="seconds"),
-        }
+        self._store(
+            {
+                "type": "preset",
+                "key": key.strip(),
+                "name": str(preset.get("name") or key.strip()),
+                "device": device,
+                "vars": values,
+                "colors": colors,
+                "lines": lines,
+            }
+        )
+
+    def _receive_art(self, payload: dict[str, Any]) -> None:
+        """{"art": "<id>"} or {"art": "random", "category": "…", "exclude": [...], "device": "…"}."""
+        lang = self.lang
+        wanted = payload.get("art")
+        exclude = payload.get("exclude") or []
+        if not isinstance(wanted, str) or not wanted.strip() or not isinstance(exclude, list):
+            raise ValueError(tr(lang, "art_payload"))
+        arts = load_pixelart()
+        if not arts:
+            raise ValueError(tr(lang, "art_library"))
+        wanted = wanted.strip()
+        if wanted.lower() == "random":
+            device = str(payload.get("device") or DEFAULT_DEVICE)
+            category = str(payload.get("category") or "").strip().lower()
+            skip = {str(e).strip() for e in exclude}
+            pool = [
+                a for a in arts
+                if a.get("device") == device
+                and a["id"] not in skip
+                and (not category or category in (a.get("categories") or []))
+            ]
+            if not pool:
+                raise ValueError(tr(lang, "art_none", device=device, category=category))
+            art = random.choice(pool)
+        else:
+            art = next((a for a in arts if a["id"] == wanted), None)
+            if art is None:
+                raise ValueError(tr(lang, "art_missing", id=wanted))
+        self._store(
+            {
+                "type": "pixelart",
+                "key": art["id"],
+                "name": str(art.get("name") or art["id"]),
+                "device": art.get("device") or DEFAULT_DEVICE,
+                "lines": art_lines(art["codes"]),
+            }
+        )
+
+    def _store(self, state: dict[str, Any]) -> None:
+        state["timestamp"] = datetime.now().astimezone().isoformat(timespec="seconds")
         with self._lock:
             self._state = state
         try:
@@ -655,7 +727,7 @@ class PresetManagerPlugin(PluginBase):
         except OSError as exc:
             logger.error("%s: could not save state: %s", PLUGIN_ID, exc)
         self.clear_cache()
-        logger.info("%s: rendered %s", PLUGIN_ID, key)
+        logger.info("%s: rendered %s %s", PLUGIN_ID, state.get("type"), state.get("key"))
 
     # --- Display --------------------------------------------------------------
 
@@ -675,6 +747,11 @@ class PresetManagerPlugin(PluginBase):
             )
         return PluginResult(
             available=True,
-            data={"key": state["key"], "timestamp": state.get("timestamp", "")},
+            data={
+                "type": state.get("type", "preset"),
+                "key": state["key"],
+                "name": state.get("name", state["key"]),
+                "timestamp": state.get("timestamp", ""),
+            },
             formatted_lines=list(state["lines"]),
         )
