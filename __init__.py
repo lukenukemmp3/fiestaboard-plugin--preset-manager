@@ -765,6 +765,10 @@ class PresetManagerPlugin(PluginBase):
         if wanted == "random":
             with self._lock:
                 picked = self._picks.get(board_key)
+                if board is None and picked is None and self._picks:
+                    # No board (e.g. GET /v1/plugins/preset_manager/data): report the latest
+                    # pick instead of drawing a new one, so callers learn what is shown.
+                    picked = next(reversed(self._picks.values()))
             art = next((a for a in arts if a["id"] == picked and a.get("device") == device), None)
             if art is None:
                 pool = art_pool(arts, state.get("category") or "", set(state.get("exclude") or []), device)

@@ -92,7 +92,7 @@ or at random:
 {"art": "random", "category": "rainbows", "exclude": ["regenbogen1"]}
 ```
 
-Then show it with `message` as above. Only the ID is stored: the variant for the board's device (Vestaboard Flagship or Note) is picked when the board is updated, so one call shows the right version on every board. If an ID has no variant for the board's device, the board shows an error and stays unchanged. With `random`, the pick is made per board when it is first shown and stays until the next `receive`.
+Then show it with `message` as above. Only the ID is stored: the variant for the board's device (Vestaboard Flagship or Note) is picked when the board is updated, so one call shows the right version on every board. If an ID has no variant for the board's device, the board shows an error and stays unchanged. With `random`, the pick is made per board when it is first shown and stays until the next `receive`. Reading `GET /v1/plugins/preset_manager/data` afterwards returns that pick in `key` (the latest one, if several boards drew).
 
 ## Template variables
 

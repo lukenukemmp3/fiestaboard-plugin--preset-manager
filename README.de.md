@@ -92,7 +92,7 @@ oder zufällig:
 {"art": "random", "category": "rainbows", "exclude": ["regenbogen1"]}
 ```
 
-Danach wie oben per `message` anzeigen. Gespeichert wird nur die ID: Die Variante für das Gerät des Boards (Vestaboard Flagship oder Note) wird erst beim Aktualisieren des Boards gewählt, ein Aufruf zeigt also auf jedem Board die passende Version. Gibt es eine ID nicht für das Gerät des Boards, meldet das Board einen Fehler und bleibt unverändert. Bei `random` wird pro Board beim ersten Anzeigen gelost; das Ergebnis bleibt bis zum nächsten `receive`.
+Danach wie oben per `message` anzeigen. Gespeichert wird nur die ID: Die Variante für das Gerät des Boards (Vestaboard Flagship oder Note) wird erst beim Aktualisieren des Boards gewählt, ein Aufruf zeigt also auf jedem Board die passende Version. Gibt es eine ID nicht für das Gerät des Boards, meldet das Board einen Fehler und bleibt unverändert. Bei `random` wird pro Board beim ersten Anzeigen gelost; das Ergebnis bleibt bis zum nächsten `receive`. `GET /v1/plugins/preset_manager/data` liefert danach dieses Ergebnis in `key` (bei mehreren Boards das zuletzt geloste).
 
 ## Template-Variablen
 
