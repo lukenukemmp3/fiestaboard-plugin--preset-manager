@@ -55,6 +55,7 @@ MESSAGES: dict[str, dict[str, str]] = {
         "invalid_key": "{label}: invalid key (lowercase letters, digits, - and _)",
         "dup_key": "{label}: key is used twice",
         "unknown_device": "{label}: unknown device {device}",
+        "bad_icon": "{label}: LaMetric icon must look like i2867, a1234 or 2867",
         "unknown_mode": "{label}: unknown mapping mode {mode}",
         "bad_mappings": "{label}: mappings must be a list",
         "expected_payload": 'Expected: {{"key": "<preset>", "vars": [...], "colors": [...]}}',
@@ -89,6 +90,7 @@ MESSAGES: dict[str, dict[str, str]] = {
         "invalid_key": "{label}: Key ungültig (Kleinbuchstaben, Ziffern, - und _)",
         "dup_key": "{label}: Key doppelt",
         "unknown_device": "{label}: unbekanntes Gerät {device}",
+        "bad_icon": "{label}: LaMetric-Icon muss wie i2867, a1234 oder 2867 aussehen",
         "unknown_mode": "{label}: unbekannter Mapping-Modus {mode}",
         "bad_mappings": "{label}: Mappings müssen eine Liste sein",
         "expected_payload": 'Erwartet: {{"key": "<preset>", "vars": [...], "colors": [...]}}',
@@ -148,7 +150,26 @@ def err_text(exc: Exception, lang: str) -> str:
 DEVICES: dict[str, tuple[int, int]] = {
     "vestaboard_flagship": (6, 22),
     "vestaboard_note": (3, 15),
+    "lametric_time": (1, 9),
 }
+# Devices whose slots are centred unless the layout says otherwise (the clock centres).
+CENTRED_DEVICES = {"lametric_time"}
+# A LaMetric icon: i<id> (static), a<id> (animated) or the bare id (static).
+ICON_RE = re.compile(r"^\s*([ia]?)(\d+)\s*$", re.IGNORECASE)
+
+
+def lametric_icon(raw: Any) -> str | None:
+    """'2867' / 'i2867' / 'A1234' → 'i2867' / 'i2867' / 'a1234'; '' → None.
+
+    Raises:
+        ValueError: anything else.
+    """
+    if raw is None or str(raw).strip() == "":
+        return None
+    m = ICON_RE.match(str(raw))
+    if m is None:
+        raise ValueError(raw)
+    return f"{(m.group(1) or 'i').lower()}{m.group(2)}"
 
 COLOR_NAMES = {
     "red": 63, "orange": 64, "yellow": 65, "green": 66, "blue": 67,
@@ -219,7 +240,7 @@ def normalize(text: str) -> str:
     return "".join(c for c in text if c in ALLOWED or c == "\n")
 
 
-def parse_layout(raw: str, rows: int, cols: int) -> Layout:
+def parse_layout(raw: str, rows: int, cols: int, default_align: str = "l") -> Layout:
     lines = (raw or "").replace("\r\n", "\n").split("\n")
     while lines and lines[-1] == "" and len(lines) > rows:
         lines.pop()
@@ -238,7 +259,7 @@ def parse_layout(raw: str, rows: int, cols: int) -> Layout:
                 segs.append(Segment("pcolor", pidx=int(m.group("pidx"))))
             elif m.group("slot"):
                 width = int(m.group("swidth")) if m.group("swidth") else 0
-                seg = Segment("slot", slot=int(m.group("snum")), width=width, align=(m.group("salign") or "l").lower())
+                seg = Segment("slot", slot=int(m.group("snum")), width=width, align=(m.group("salign") or default_align).lower())
                 if width == 0:
                     if open_slot is not None:
                         raise LayoutError("one_open_slot", r=r + 1)
@@ -494,7 +515,15 @@ LIBRARY_ID = "library_manager"
 DEFAULT_DEVICE = "vestaboard_flagship"
 # BoardContext.device_type → device model id used in Library Manager's Pixelart
 BOARD_DEVICES = {"flagship": "vestaboard_flagship", "note": "vestaboard_note"}
-DEVICE_LABELS = {"vestaboard_flagship": "Vestaboard Flagship", "vestaboard_note": "Vestaboard Note"}
+DEVICE_LABELS = {
+    "vestaboard_flagship": "Vestaboard Flagship",
+    "vestaboard_note": "Vestaboard Note",
+    "lametric_time": "LaMetric TIME",
+}
+
+
+def default_align(device: str) -> str:
+    return "c" if device in CENTRED_DEVICES else "l"
 
 
 def data_dir() -> Path:
@@ -562,6 +591,13 @@ def load_mappings() -> dict[str, MappingTable] | None:
         return None
 
 
+def _icon_or_none(raw: Any) -> str | None:
+    try:
+        return lametric_icon(raw)
+    except ValueError:
+        return None
+
+
 class PresetManagerPlugin(PluginBase):
     def __init__(self, manifest: dict[str, Any]):
         super().__init__(manifest)
@@ -615,9 +651,13 @@ class PresetManagerPlugin(PluginBase):
                 errors.append(tr(lang, "unknown_device", label=label, device=device))
                 continue
             try:
-                parse_layout(p.get("layout") or "", *DEVICES[device])
+                parse_layout(p.get("layout") or "", *DEVICES[device], default_align(device))
             except LayoutError as exc:
                 errors.append(f"{label}: {exc.text(lang)}")
+            try:
+                lametric_icon(p.get("lametric_icon"))
+            except ValueError:
+                errors.append(tr(lang, "bad_icon", label=label))
             try:
                 parse_colors(p.get("colors"))
             except LocalizedError as exc:
@@ -676,7 +716,7 @@ class PresetManagerPlugin(PluginBase):
         selected = [str(s) for s in preset.get("mappings") or []]
         mapper = Mapper(tables, selected, preset.get("mapping_mode") or "value") if tables and selected else None
         try:
-            layout = parse_layout(preset.get("layout") or "", rows, cols)
+            layout = parse_layout(preset.get("layout") or "", rows, cols, default_align(device))
             colors = parse_colors(payload["colors"]) if payload.get("colors") else parse_colors(preset.get("colors"))
             lines = render(
                 layout,
@@ -699,6 +739,7 @@ class PresetManagerPlugin(PluginBase):
                 "vars": values,
                 "colors": colors,
                 "lines": lines,
+                "icon": _icon_or_none(preset.get("lametric_icon")),
             }
         )
 
@@ -815,6 +856,7 @@ class PresetManagerPlugin(PluginBase):
                 "key": state["key"],
                 "name": state.get("name", state["key"]),
                 "timestamp": state.get("timestamp", ""),
+                "icon": state.get("icon") or "",
             },
             formatted_lines=list(state["lines"]),
         )

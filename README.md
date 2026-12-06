@@ -4,7 +4,7 @@
 
 A preset management tool for [FiestaBoard](https://fiestaboard.app). Define layouts with fixed text, colours and slots, then fill them via API. Works with lists, mappings and Pixelart from [Library Manager](https://github.com/lukenukemmp3/fiestaboard-plugin--library-manager).
 
-Currently supported device: Vestaboard Flagship (6 × 22).
+Supported devices: Vestaboard Flagship (6 × 22) and LaMetric TIME (1 × 9, with [LaMetric TIME output](https://github.com/lukenukemmp3/fiestaboard-output--lametric-time)).
 
 ## Install
 
@@ -19,6 +19,8 @@ Leave the branch empty for the stable version, or use `beta` for the latest chan
 ## Presets
 
 Each preset has a **key**, a **name**, a **device**, a **layout**, **default colours**, the option to centre text blocks vertically, and optional **mappings**.
+
+On **LaMetric TIME** a preset is one row of 9 tiles, its slots are centred unless the layout says `:l` or `:r` (the clock centres too), and it can have a **LaMetric icon** (e.g. `i2867`, `a1234` or `2867`), which the LaMetric output shows next to the text. Pixelart is not available there.
 
 ### Layout syntax
 
@@ -102,6 +104,7 @@ Then show it with `message` as above. Only the ID is stored: the variant for the
 | `{{preset_manager.key}}` | key of the preset or ID of the Pixelart |
 | `{{preset_manager.name}}` | its name |
 | `{{preset_manager.timestamp}}` | time of the last receive |
+| `{{preset_manager.icon}}` | LaMetric icon of the last preset (empty if none) |
 
 ## Language
 

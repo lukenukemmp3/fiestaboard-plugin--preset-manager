@@ -1,7 +1,7 @@
 {
   "id": "preset_manager",
   "name": "Preset Manager",
-  "version": "0.5.1",
+  "version": "0.5.2",
   "description": "Presets with a fixed layout and slots, plus Pixelart from Library Manager. Values and colours are sent via receive (Homey, scripts, automations).",
   "author": "lukenukem.mp3",
   "icon": "layout-template",
@@ -30,10 +30,12 @@
               "type": "string",
               "title": "Device",
               "enum": [
-                "vestaboard_flagship"
+                "vestaboard_flagship",
+                "lametric_time"
               ],
               "enumNames": [
-                "Vestaboard Flagship (6 × 22)"
+                "Vestaboard Flagship (6 × 22)",
+                "LaMetric TIME (1 × 9)"
               ],
               "default": "vestaboard_flagship"
             },
@@ -41,7 +43,12 @@
               "type": "string",
               "title": "Layout",
               "ui:widget": "textarea",
-              "description": "1 character = 1 tile · 6 rows of 22 tiles\nSpace = blank tile · letters/digits = fixed text\n{63}–{71} or {red} … {black} = fixed colour\n[P1]–[P6] = colour from the request or the preset (distributed cyclically)\n[1] = slot for variable 1 up to the end of the row\n[1:14] = 14 tiles wide · [1:14:c] centred (l = left, c = centre, r = right)\nSame slot in several rows = text block with word wrap\nA variable written as [list:id|a|b] becomes a random entry of that Library Manager list ({1} = a, {2} = b)\nA variable written as [map:id|key] becomes the value of that key in the Library Manager mapping (key itself if not found)"
+              "description": "1 character = 1 tile · as many rows and tiles as the device has (Flagship 6 × 22, LaMetric TIME 1 × 9)\nSpace = blank tile · letters/digits = fixed text\n{63}–{71} or {red} … {black} = fixed colour\n[P1]–[P6] = colour from the request or the preset (distributed cyclically)\n[1] = slot for variable 1 up to the end of the row\n[1:14] = 14 tiles wide · [1:14:c] centred (l = left, c = centre, r = right; LaMetric TIME: centred unless set)\nSame slot in several rows = text block with word wrap\nA variable written as [list:id|a|b] becomes a random entry of that Library Manager list ({1} = a, {2} = b)\nA variable written as [map:id|key] becomes the value of that key in the Library Manager mapping (key itself if not found)"
+            },
+            "lametric_icon": {
+              "type": "string",
+              "title": "LaMetric icon",
+              "description": "Optional, LaMetric TIME only: icon shown next to the text, e.g. i2867 (static), a1234 (animated) or just 2867. Find icons at developer.lametric.com/icons."
             },
             "colors": {
               "type": "string",
@@ -122,6 +129,11 @@
         "description": "Time of the last receive (ISO)",
         "type": "string",
         "example": "2026-12-04T15:30:00+01:00"
+      },
+      "icon": {
+        "description": "LaMetric icon of the last preset (empty if none)",
+        "type": "string",
+        "example": "i2867"
       }
     }
   }
