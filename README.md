@@ -20,7 +20,7 @@ Leave the branch empty for the stable version, or use `beta` for the latest chan
 
 Each preset has a **key**, a **name**, a **device**, a **layout**, **default colours**, the option to centre text blocks vertically, and optional **mappings**.
 
-On **LaMetric TIME** a preset is one row of 9 tiles, its slots are centred unless the layout says `:l` or `:r` (the clock centres too), and it can have a **LaMetric icon** (e.g. `i2867`, `a1234` or `2867`), which the LaMetric output shows next to the text. Pixelart is not available there. The settings show only the fields that apply: no default colours or vertical centring for LaMetric, the LaMetric icon only there.
+On **LaMetric TIME** a preset is one row of 9 tiles, its slots are centred unless the layout says `:l` or `:r` (the clock centres too), and it can have a **LaMetric icon** (its number without leading letter, e.g. `2867`), which the LaMetric output shows next to the text. Pixelart is not available there. The settings show only the fields that apply: no default colours or vertical centring for LaMetric, the LaMetric icon only there.
 
 ### Layout syntax
 

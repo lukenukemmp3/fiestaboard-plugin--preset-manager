@@ -55,7 +55,7 @@ MESSAGES: dict[str, dict[str, str]] = {
         "invalid_key": "{label}: invalid key (lowercase letters, digits, - and _)",
         "dup_key": "{label}: key is used twice",
         "unknown_device": "{label}: unknown device {device}",
-        "bad_icon": "{label}: LaMetric icon must look like i2867, a1234 or 2867",
+        "bad_icon": "{label}: LaMetric icon must be a number without leading letter, e.g. 2867",
         "unknown_mode": "{label}: unknown mapping mode {mode}",
         "bad_mappings": "{label}: mappings must be a list",
         "expected_payload": 'Expected: {{"key": "<preset>", "vars": [...], "colors": [...]}}',
@@ -90,7 +90,7 @@ MESSAGES: dict[str, dict[str, str]] = {
         "invalid_key": "{label}: Key ungültig (Kleinbuchstaben, Ziffern, - und _)",
         "dup_key": "{label}: Key doppelt",
         "unknown_device": "{label}: unbekanntes Gerät {device}",
-        "bad_icon": "{label}: LaMetric-Icon muss wie i2867, a1234 oder 2867 aussehen",
+        "bad_icon": "{label}: LaMetric-Icon muss eine Zahl ohne vorangestellten Buchstaben sein, z. B. 2867",
         "unknown_mode": "{label}: unbekannter Mapping-Modus {mode}",
         "bad_mappings": "{label}: Mappings müssen eine Liste sein",
         "expected_payload": 'Erwartet: {{"key": "<preset>", "vars": [...], "colors": [...]}}',
@@ -159,9 +159,10 @@ ICON_RE = re.compile(r"^\s*([ia]?)(\d+)\s*$", re.IGNORECASE)
 
 
 def lametric_icon(raw: Any) -> str | None:
-    """'2867' / 'i2867' / 'A1234' → '2867' / 'i2867' / 'a1234'; '' → None.
+    """'2867' / 'i2867' / 'A1234' → '2867' / '2867' / '1234'; '' → None.
 
-    A bare id stays bare: the clock then finds the icon itself, static or animated.
+    Only the number is kept: the clock finds the icon itself, static or animated
+    (with a leading i/a it shows nothing for some icons).
 
     Raises:
         ValueError: anything else.
@@ -171,7 +172,7 @@ def lametric_icon(raw: Any) -> str | None:
     m = ICON_RE.match(str(raw))
     if m is None:
         raise ValueError(raw)
-    return f"{m.group(1).lower()}{m.group(2)}"
+    return m.group(2)
 
 COLOR_NAMES = {
     "red": 63, "orange": 64, "yellow": 65, "green": 66, "blue": 67,
