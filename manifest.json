@@ -1,7 +1,7 @@
 {
   "id": "preset_manager",
   "name": "Preset Manager",
-  "version": "0.5.3",
+  "version": "0.5.4",
   "description": "Presets with a fixed layout and slots, plus Pixelart from Library Manager. Values and colours are sent via receive (Homey, scripts, automations).",
   "author": "lukenukem.mp3",
   "icon": "layout-template",
@@ -13,7 +13,7 @@
     "properties": {
       "presets": {
         "type": "array",
-        "title": "Presets",
+        "title": "Preset",
         "items": {
           "type": "object",
           "properties": {
