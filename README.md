@@ -44,7 +44,7 @@ On **LaMetric TIME** a preset is one row of 9 tiles, its slots are centred unles
    {"key": "standard", "vars": ["Hello", "World"], "colors": ["orange", "white"]}
    ```
 
-   `colors` is optional; without it the preset's default colours are used. The result is stored and survives restarts.
+   `colors` is optional; without it the preset's default colours are used. The result is stored per device and survives restarts: a Vestaboard preset does not replace the last LaMetric preset, and each board shows the latest preset for its device. Pixelart goes to every Vestaboard.
 
 2. Show it:
 

@@ -44,7 +44,7 @@ Auf der **LaMetric TIME** hat ein Preset eine Zeile mit 9 Kacheln, Slots werden 
    {"key": "standard", "vars": ["Hallo", "Welt"], "colors": ["orange", "white"]}
    ```
 
-   `colors` ist optional; ohne gelten die Standardfarben des Presets. Das Ergebnis wird gespeichert und übersteht Neustarts.
+   `colors` ist optional; ohne gelten die Standardfarben des Presets. Das Ergebnis wird pro Gerät gespeichert und übersteht Neustarts: Ein Vestaboard-Preset ersetzt nicht das letzte LaMetric-Preset, und jedes Board zeigt das letzte Preset für sein Gerät. Pixelart gilt für alle Vestaboards.
 
 2. Anzeigen:
 

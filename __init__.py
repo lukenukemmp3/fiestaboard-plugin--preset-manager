@@ -159,7 +159,9 @@ ICON_RE = re.compile(r"^\s*([ia]?)(\d+)\s*$", re.IGNORECASE)
 
 
 def lametric_icon(raw: Any) -> str | None:
-    """'2867' / 'i2867' / 'A1234' → 'i2867' / 'i2867' / 'a1234'; '' → None.
+    """'2867' / 'i2867' / 'A1234' → '2867' / 'i2867' / 'a1234'; '' → None.
+
+    A bare id stays bare: the clock then finds the icon itself, static or animated.
 
     Raises:
         ValueError: anything else.
@@ -169,7 +171,7 @@ def lametric_icon(raw: Any) -> str | None:
     m = ICON_RE.match(str(raw))
     if m is None:
         raise ValueError(raw)
-    return f"{(m.group(1) or 'i').lower()}{m.group(2)}"
+    return f"{m.group(1).lower()}{m.group(2)}"
 
 COLOR_NAMES = {
     "red": 63, "orange": 64, "yellow": 65, "green": 66, "blue": 67,
@@ -515,6 +517,8 @@ LIBRARY_ID = "library_manager"
 DEFAULT_DEVICE = "vestaboard_flagship"
 # BoardContext.device_type → device model id used in Library Manager's Pixelart
 BOARD_DEVICES = {"flagship": "vestaboard_flagship", "note": "vestaboard_note"}
+# Devices that have Pixelart (a pixelart request goes to these)
+ART_DEVICES = list(BOARD_DEVICES.values())
 DEVICE_LABELS = {
     "vestaboard_flagship": "Vestaboard Flagship",
     "vestaboard_note": "Vestaboard Note",
@@ -532,6 +536,24 @@ def data_dir() -> Path:
 
 def state_path() -> Path:
     return data_dir() / "state.json"
+
+
+def load_states(raw: Any) -> tuple[dict[str, dict[str, Any]], str | None]:
+    """state.json → (state per device, device received last).
+
+    Since 0.5.5 the file is {"devices": {<device>: state}, "last": <device>}; an older file
+    holds one state, which is taken as its device's (pixelart: every Vestaboard's).
+    """
+    if not isinstance(raw, dict):
+        return {}, None
+    if isinstance(raw.get("devices"), dict):
+        states = {d: s for d, s in raw["devices"].items() if d in DEVICES and isinstance(s, dict)}
+        last = raw.get("last")
+        return states, last if last in states else None
+    if not raw.get("lines") and raw.get("type") != "pixelart":
+        return {}, None
+    devices = [raw["device"]] if raw.get("device") in DEVICES else ART_DEVICES
+    return {d: dict(raw) for d in devices}, devices[0]
 
 
 def write_json(path: Path, payload: Any) -> None:
@@ -602,12 +624,13 @@ class PresetManagerPlugin(PluginBase):
     def __init__(self, manifest: dict[str, Any]):
         super().__init__(manifest)
         self._lock = threading.Lock()
-        self._state: dict[str, Any] | None = None
+        self._states: dict[str, dict[str, Any]] = {}  # device → last preset / art request
+        self._last: str | None = None  # device received last (for requests without a board)
         self._picks: dict[str, str] = {}  # board key → art ID drawn for {"art": "random"}
         try:
-            self._state = json.loads(state_path().read_text(encoding="utf-8"))
+            self._states, self._last = load_states(json.loads(state_path().read_text(encoding="utf-8")))
         except (OSError, ValueError):
-            self._state = None
+            pass
 
     @property
     def plugin_id(self) -> str:
@@ -731,6 +754,7 @@ class PresetManagerPlugin(PluginBase):
             raise ValueError(exc.text(lang)) from exc
 
         self._store(
+            [device],
             {
                 "type": "preset",
                 "key": key.strip(),
@@ -772,14 +796,18 @@ class PresetManagerPlugin(PluginBase):
             state = {"type": "pixelart", "art": art["id"], "key": art["id"], "name": str(art.get("name") or art["id"])}
         with self._lock:
             self._picks = {}
-        self._store(state)
+        self._store(ART_DEVICES, state)
 
-    def _store(self, state: dict[str, Any]) -> None:
+    def _store(self, devices: list[str], state: dict[str, Any]) -> None:
+        """*state* becomes the current content of *devices*; the other devices keep theirs."""
         state["timestamp"] = datetime.now().astimezone().isoformat(timespec="seconds")
         with self._lock:
-            self._state = state
+            for device in devices:
+                self._states[device] = {**state, "device": device} if state.get("type") == "pixelart" else state
+            self._last = devices[0]
+            payload = {"last": self._last, "devices": dict(self._states)}
         try:
-            write_json(state_path(), state)
+            write_json(state_path(), payload)
         except OSError as exc:
             logger.error("%s: could not save state: %s", PLUGIN_ID, exc)
         self.clear_cache()
@@ -830,9 +858,26 @@ class PresetManagerPlugin(PluginBase):
             "lines": art_lines(art["codes"]),
         }
 
+    def _board_device(self) -> str | None:
+        """The board's device model: Vestaboard by type, others by display model or size."""
+        board = self.board
+        device = BOARD_DEVICES.get(board.device_type)
+        if device:
+            return device
+        model = getattr(getattr(board, "display", None), "device_model", None)
+        if model in DEVICES:
+            return model
+        return next((d for d, size in DEVICES.items() if size == (board.rows, board.cols)), None)
+
     def fetch_data(self) -> PluginResult:
         with self._lock:
-            state = dict(self._state) if self._state else None
+            if self.board is None:
+                device = self._last
+            else:
+                device = self._board_device()
+                if device is None:  # unknown board: show the latest, the size check explains
+                    device = self._last
+            state = dict(self._states[device]) if device in self._states else None
         if not state:
             return PluginResult(available=False, error=tr(self.lang, "no_state"))
         if state.get("type") == "pixelart" and "art" in state:
