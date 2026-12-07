@@ -20,7 +20,7 @@ Branch leer lassen für die stabile Version oder `beta` für den neuesten Stand.
 
 Jedes Preset hat einen **Key**, einen **Namen**, ein **Gerät**, ein **Layout**, **Standardfarben**, die Option, Textblöcke vertikal zu zentrieren, und optional **Mappings**.
 
-Auf der **LaMetric TIME** hat ein Preset eine Zeile mit 9 Kacheln, Slots werden zentriert, außer das Layout sagt `:l` oder `:r` (die Uhr zentriert ebenfalls), und es kann ein **LaMetric icon** haben (z. B. `i2867`, `a1234` oder `2867`), das der LaMetric-Output neben dem Text zeigt. Pixelart gibt es dort nicht.
+Auf der **LaMetric TIME** hat ein Preset eine Zeile mit 9 Kacheln, Slots werden zentriert, außer das Layout sagt `:l` oder `:r` (die Uhr zentriert ebenfalls), und es kann ein **LaMetric icon** haben (z. B. `i2867`, `a1234` oder `2867`), das der LaMetric-Output neben dem Text zeigt. Pixelart gibt es dort nicht. Die Einstellungen zeigen nur passende Felder: für die LaMetric keine Standardfarben und keine vertikale Zentrierung, das LaMetric-Icon nur dort.
 
 ### Layout-Syntax
 

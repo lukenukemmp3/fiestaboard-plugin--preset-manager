@@ -1,7 +1,7 @@
 {
   "id": "preset_manager",
   "name": "Preset Manager",
-  "version": "0.5.2",
+  "version": "0.5.3",
   "description": "Presets with a fixed layout and slots, plus Pixelart from Library Manager. Values and colours are sent via receive (Homey, scripts, automations).",
   "author": "lukenukem.mp3",
   "icon": "layout-template",
@@ -48,17 +48,30 @@
             "lametric_icon": {
               "type": "string",
               "title": "LaMetric icon",
-              "description": "Optional, LaMetric TIME only: icon shown next to the text, e.g. i2867 (static), a1234 (animated) or just 2867. Find icons at developer.lametric.com/icons."
+              "description": "Optional: icon shown next to the text, e.g. i2867 (static), a1234 (animated) or just 2867. Icons: developer.lametric.com/icons.",
+              "ui:visible_when": {
+                "device": "lametric_time"
+              }
             },
             "colors": {
               "type": "string",
               "title": "Default colours",
-              "description": "Comma-separated, names or codes: red, orange, yellow, green, blue, violet, white, black, filled, blank (= empty) or 63–71, 0"
+              "description": "Comma-separated, names or codes: red, orange, yellow, green, blue, violet, white, black, filled, blank (= empty) or 63–71, 0",
+              "ui:visible_when": {
+                "not": {
+                  "device": "lametric_time"
+                }
+              }
             },
             "center_vertically": {
               "type": "boolean",
               "title": "Centre text blocks vertically",
-              "default": true
+              "default": true,
+              "ui:visible_when": {
+                "not": {
+                  "device": "lametric_time"
+                }
+              }
             },
             "mappings": {
               "type": "array",
