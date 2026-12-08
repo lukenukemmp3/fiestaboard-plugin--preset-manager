@@ -53,6 +53,21 @@ Auf der **LaMetric TIME** hat ein Preset eine Zeile mit 9 Kacheln, Slots werden 
    {"plugin_id": "preset_manager"}
    ```
 
+
+### Was jedes Board zeigt
+
+Jedes Mal, wenn ein Board Inhalt des Preset Managers zeigt, merkt sich das Plugin das für dieses Board. `GET /v1/plugins/preset_manager/data` (ohne Board) liefert das in `boards`, ein Eintrag pro Board:
+
+```json
+"boards": [
+  {"board_key": "…", "board_id": "…", "board_name": "…",
+   "type": "preset", "key": "standard", "name": "Standard",
+   "timestamp": "2026-12-08T18:00:00+01:00", "shown_at": "2026-12-08T18:00:01+01:00"}
+]
+```
+
+`type` ist `preset` oder `pixelart` (bei `random` steht in `key` die für dieses Board geloste Pixelart). `timestamp` ist der Empfangszeitpunkt, `shown_at` der Zeitpunkt, an dem dieses Board den Inhalt zuerst gezeigt hat. Ein neuer `timestamp` oder `key` heißt: Das Board hat etwas Neues bekommen. `board_id` und `board_name` sind enthalten, wenn FiestaBoard sie liefert. Die Liste bleibt über Neustarts erhalten.
+
 ## Listen und Mappings
 
 Eine Variable kann den Library Manager nutzen:

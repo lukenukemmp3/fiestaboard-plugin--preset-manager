@@ -53,6 +53,20 @@ On **LaMetric TIME** a preset is one row of 9 tiles, its slots are centred unles
    {"plugin_id": "preset_manager"}
    ```
 
+### What each board shows
+
+Every time a board shows Preset Manager content, the plugin notes it for that board. `GET /v1/plugins/preset_manager/data` (no board) lists this in `boards`, one entry per board:
+
+```json
+"boards": [
+  {"board_key": "…", "board_id": "…", "board_name": "…",
+   "type": "preset", "key": "standard", "name": "Standard",
+   "timestamp": "2026-12-08T18:00:00+01:00", "shown_at": "2026-12-08T18:00:01+01:00"}
+]
+```
+
+`type` is `preset` or `pixelart` (for `random`, `key` is the Pixelart drawn for that board). `timestamp` is when the content was received, `shown_at` when this board first showed it. A new `timestamp` or `key` means the board was sent something new. `board_id` and `board_name` are included where FiestaBoard provides them. The list survives restarts.
+
 ## Lists and mappings
 
 A variable can use the Library Manager:

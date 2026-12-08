@@ -557,6 +557,24 @@ def load_states(raw: Any) -> tuple[dict[str, dict[str, Any]], str | None]:
     return {d: dict(raw) for d in devices}, devices[0]
 
 
+def load_shown(raw: Any) -> dict[str, dict[str, Any]]:
+    """state.json → what each board showed last (since 0.5.7, key "boards")."""
+    boards = raw.get("boards") if isinstance(raw, dict) else None
+    if not isinstance(boards, dict):
+        return {}
+    return {str(k): v for k, v in boards.items() if isinstance(v, dict)}
+
+
+def board_identity(board: Any) -> dict[str, str]:
+    """Board key plus, where the board object has them, its API id and name."""
+    ident = {"board_key": str(getattr(board, "key", "") or "")}
+    for attr in ("id", "name"):
+        value = getattr(board, attr, None)
+        if value not in (None, ""):
+            ident[f"board_{attr}"] = str(value)
+    return ident
+
+
 def write_json(path: Path, payload: Any) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=f".{path.stem}-", suffix=".tmp")
@@ -628,8 +646,11 @@ class PresetManagerPlugin(PluginBase):
         self._states: dict[str, dict[str, Any]] = {}  # device → last preset / art request
         self._last: str | None = None  # device received last (for requests without a board)
         self._picks: dict[str, str] = {}  # board key → art ID drawn for {"art": "random"}
+        self._shown: dict[str, dict[str, Any]] = {}  # board key → what this board showed last
         try:
-            self._states, self._last = load_states(json.loads(state_path().read_text(encoding="utf-8")))
+            raw = json.loads(state_path().read_text(encoding="utf-8"))
+            self._states, self._last = load_states(raw)
+            self._shown = load_shown(raw)
         except (OSError, ValueError):
             pass
 
@@ -806,13 +827,29 @@ class PresetManagerPlugin(PluginBase):
             for device in devices:
                 self._states[device] = {**state, "device": device} if state.get("type") == "pixelart" else state
             self._last = devices[0]
-            payload = {"last": self._last, "devices": dict(self._states)}
+        self._save()
+        self.clear_cache()
+        logger.info("%s: rendered %s %s", PLUGIN_ID, state.get("type"), state.get("key"))
+
+    def _save(self) -> None:
+        with self._lock:
+            payload = {"last": self._last, "devices": dict(self._states), "boards": dict(self._shown)}
         try:
             write_json(state_path(), payload)
         except OSError as exc:
             logger.error("%s: could not save state: %s", PLUGIN_ID, exc)
-        self.clear_cache()
-        logger.info("%s: rendered %s %s", PLUGIN_ID, state.get("type"), state.get("key"))
+
+    def _remember_shown(self, shown: dict[str, Any]) -> None:
+        """Note what the current board shows; saved only when it changed."""
+        ident = board_identity(self.board)
+        entry = {**ident, **{k: shown.get(k, "") for k in ("type", "key", "name", "timestamp")}}
+        with self._lock:
+            old = self._shown.get(ident["board_key"])
+            if old is not None and all(old.get(k) == v for k, v in entry.items()):
+                return
+            entry["shown_at"] = datetime.now().astimezone().isoformat(timespec="seconds")
+            self._shown[ident["board_key"]] = entry
+        self._save()
 
     # --- Display --------------------------------------------------------------
 
@@ -895,14 +932,20 @@ class PresetManagerPlugin(PluginBase):
                     brows=self.board.rows, bcols=self.board.cols,
                 ),
             )
+        data = {
+            "type": state.get("type", "preset"),
+            "key": state["key"],
+            "name": state.get("name", state["key"]),
+            "timestamp": state.get("timestamp", ""),
+            "icon": state.get("icon") or "",
+        }
+        if self.board is not None:
+            self._remember_shown(data)
+        else:
+            with self._lock:
+                data["boards"] = [dict(v) for v in self._shown.values()]
         return PluginResult(
             available=True,
-            data={
-                "type": state.get("type", "preset"),
-                "key": state["key"],
-                "name": state.get("name", state["key"]),
-                "timestamp": state.get("timestamp", ""),
-                "icon": state.get("icon") or "",
-            },
+            data=data,
             formatted_lines=list(state["lines"]),
         )
