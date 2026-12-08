@@ -56,17 +56,16 @@ Auf der **LaMetric TIME** hat ein Preset eine Zeile mit 9 Kacheln, Slots werden 
 
 ### Was jedes Board zeigt
 
-Jedes Mal, wenn ein Board Inhalt des Preset Managers zeigt, merkt sich das Plugin das für dieses Board. `GET /v1/plugins/preset_manager/data` (ohne Board) liefert das in `boards`, ein Eintrag pro Board:
+Jedes Mal, wenn ein Board Inhalt des Preset Managers zeigt, merkt sich das Plugin das unter dem Schlüssel des Boards. `GET /v1/plugins/preset_manager/data` (ohne Board) liefert das in `boards`:
 
 ```json
 "boards": [
-  {"board_key": "…", "board_id": "…", "board_name": "…",
-   "type": "preset", "key": "standard", "name": "Standard",
+  {"board_key": "flagship", "type": "preset", "key": "standard", "name": "Standard",
    "timestamp": "2026-12-08T18:00:00+01:00", "shown_at": "2026-12-08T18:00:01+01:00"}
 ]
 ```
 
-`type` ist `preset` oder `pixelart` (bei `random` steht in `key` die für dieses Board geloste Pixelart). `timestamp` ist der Empfangszeitpunkt, `shown_at` der Zeitpunkt, an dem dieses Board den Inhalt zuerst gezeigt hat. Ein neuer `timestamp` oder `key` heißt: Das Board hat etwas Neues bekommen. `board_id` und `board_name` sind enthalten, wenn FiestaBoard sie liefert. Die Liste bleibt über Neustarts erhalten.
+FiestaBoard verrät Plugins nur die Art des Boards (`board_key`: Gerätetyp, ggf. mit Größe und Display), nicht welches Board genau, deshalb teilen sich Boards derselben Art einen Eintrag. `type` ist `preset` oder `pixelart` (bei `random` steht in `key` die geloste Pixelart). `timestamp` ist der Empfangszeitpunkt, `shown_at` der Zeitpunkt der ersten Anzeige. Ein neuer `timestamp` heißt: Es wurde etwas Neues gesendet. Die Liste bleibt über Neustarts erhalten.
 
 ## Listen und Mappings
 

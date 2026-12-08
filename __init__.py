@@ -558,7 +558,7 @@ def load_states(raw: Any) -> tuple[dict[str, dict[str, Any]], str | None]:
 
 
 def load_shown(raw: Any) -> dict[str, dict[str, Any]]:
-    """state.json → what each board showed last (since 0.5.7, key "boards")."""
+    """state.json → what each board kind showed last (since 0.5.7, key "boards")."""
     boards = raw.get("boards") if isinstance(raw, dict) else None
     if not isinstance(boards, dict):
         return {}
@@ -566,13 +566,9 @@ def load_shown(raw: Any) -> dict[str, dict[str, Any]]:
 
 
 def board_identity(board: Any) -> dict[str, str]:
-    """Board key plus, where the board object has them, its API id and name."""
-    ident = {"board_key": str(getattr(board, "key", "") or "")}
-    for attr in ("id", "name"):
-        value = getattr(board, attr, None)
-        if value not in (None, ""):
-            ident[f"board_{attr}"] = str(value)
-    return ident
+    """FiestaBoard tells plugins the board's kind (BoardContext.key: device type, maybe size and
+    display), not which physical board it is: boards of one kind share an entry."""
+    return {"board_key": str(getattr(board, "key", "") or "")}
 
 
 def write_json(path: Path, payload: Any) -> None:
@@ -646,7 +642,7 @@ class PresetManagerPlugin(PluginBase):
         self._states: dict[str, dict[str, Any]] = {}  # device → last preset / art request
         self._last: str | None = None  # device received last (for requests without a board)
         self._picks: dict[str, str] = {}  # board key → art ID drawn for {"art": "random"}
-        self._shown: dict[str, dict[str, Any]] = {}  # board key → what this board showed last
+        self._shown: dict[str, dict[str, Any]] = {}  # board key (kind) → what it showed last
         try:
             raw = json.loads(state_path().read_text(encoding="utf-8"))
             self._states, self._last = load_states(raw)
